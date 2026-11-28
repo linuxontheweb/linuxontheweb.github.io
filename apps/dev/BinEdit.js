@@ -1,5 +1,8 @@
 (()=>{"use strict";const APPNAME="dev.BinEdit";
 
+/* Need to figure out how to place the cursor back where it is meant to be after doing
+various edit operation that repaint the entire screem.
+*/
 /*11/27/26: When editing the values, doing render() reverts back to the old values while
 make_lines() uses the new value that was put into bytes.
 */
@@ -60,8 +63,7 @@ let char_w;
 
 let BASE=16;
 let is_going_to = false;
-let mouse_mode = true;
-
+let replace_mode = false;
 //»
 
 //DOM«
@@ -195,9 +197,15 @@ const cur_pos = ()=>{//«
 	let ch_num = ry+over_x;
 	return ch_num;
 };//»
+let stat_pos = ()=>{//«
+	let num = cur_pos();
+	let str = num.toString(16);
+	messdiv.innerText=`Pos: 0x${str}`;
+};//»
 
 const stat=(opts={})=>{//«
-	messdiv.innerText='Spacebar toggles ascii view. Use the arrow/paging keys to scroll';
+//	messdiv.innerText='Spacebar toggles ascii view. Use the arrow/paging keys to scroll';
+	stat_pos();
 	if (is_loading) loaddiv.innerText=`Loading: ${Math.floor(100*(nb_done/nb))}%`;
 	else if (opts.go_to) loaddiv.innerHTML=opts.go_to.toString(BASE);
 	else loaddiv.innerText="";
@@ -262,21 +270,19 @@ const render=(opts={})=>{//«
 	go_to = cur_pos();
 //cwarn("GOTO", go_to);
 	if (text_mode) lines = text_lines;
-	else {
-		lines = bin_lines;
-//log(lines);
-	}
+	else lines = bin_lines;
+	
 	if (!lines) return;
 	let usescroll = scroll_num;
 	let scry = usescroll;
 	let slicefrom = scry;
 	let sliceto = scry + nrows;
+
 	let uselines=[];
 	numdiv.innerHTML="";
 	tabdiv.innerHTML="";
 	let from = scroll_num * (ch_w);
 	let lnno = 0;
-
 	for (let i=slicefrom; i < sliceto; i++) {
 		let ln = lines[i];
 		if (!ln) uselines.push([""]);
@@ -293,6 +299,7 @@ const render=(opts={})=>{//«
 	let len = uselines.length;
 	let donum = len;
 	let iter=0;
+//log(donum);
 	for (let i = 0; i < donum; i++) {
 		let arr = uselines[i];
 		let ind;
@@ -330,7 +337,7 @@ const render=(opts={})=>{//«
 				lndv.appendChild(nsp);
 				iter++;
 			}
-			tabdiv.appendChild(lndv);
+			tabdiv._add(lndv);
 			if (i==y) {
 				cur_line = lndv;
 			}
@@ -338,6 +345,7 @@ const render=(opts={})=>{//«
 	}
 	if (fast) tabdiv.innerText = outarr.join("\n");
 	stat({go_to});
+
 };//»
 const make_lines=(which)=>{//«
 	if (is_loading) return;
@@ -494,30 +502,63 @@ for (let i=0; i < num; i++) key_left();
 make_lines();
 
 };//»
-const try_ins_bytes = async()=>{//«
-log("ADD NULL CH");
+const try_erase_char = async()=>{//«
+let pos = cur_pos();
+let num = 1;
+let slice1 = bytes.slice(0, pos - num + 1);
+let slice2 = bytes.slice(pos + 1);
+let new_blob = new Blob([slice1, slice2]);
+let new_bytes = await toBytes(new_blob);
+bytes = new_bytes;
+nb = bytes.length;
+nb_len = (nb.toString(BASE)).length;
+if (pos == nb) key_left();
+make_lines();
+};//»
 
-let num_str = await popin(`Add how many nulls?`, {enterOK: true});
+const try_append_bytes = async()=>{//«
+
+let num_str = await popin(`Append how many nulls?`, {enterOK: true});
 if (!num_str) return;
-let num = num_str.ppi();
+let num;
+if (num_str==="a") num = 1;
+else num = num_str.ppi();
 if (isNaN(num)) return;
 let pos = cur_pos();
-log(`Add ${num} bytes at pos: ${pos}`);
-//log(pos);
-let begin = bytes.slice(0, pos);
-let end = bytes.slice(pos);
+//log(`Add ${num} bytes at pos: ${pos}`);
+let begin = bytes.slice(0, pos+1);
+let end = bytes.slice(pos+1);
 let added = new Uint8Array(num);
-//log
 let new_blob = new Blob([begin, added, end]);
-//log(new_blob);
 start_byte = 0;
 bytes = await toBytes(new_blob);
-//log(bytes);
 nb = bytes.length;
 nb_len = (nb.toString(BASE)).length;
 init();
-//make_lines();
-//log(bin_lines);
+render({go_to: pos});
+};//»
+const try_ins_bytes = async()=>{//«
+let num_str = await popin(`Insert how many nulls?`, {enterOK: true});
+if (!num_str) return;
+
+let num;
+if (num_str==="i") num = 1;
+else num = num_str.ppi();
+//let num = num_str.ppi();
+if (isNaN(num)) return;
+let pos = cur_pos();
+//log(`Add ${num} bytes at pos: ${pos}`);
+let begin = bytes.slice(0, pos);
+let end = bytes.slice(pos);
+let added = new Uint8Array(num);
+let new_blob = new Blob([begin, added, end]);
+start_byte = 0;
+bytes = await toBytes(new_blob);
+nb = bytes.length;
+nb_len = (nb.toString(BASE)).length;
+init();
+cwarn("GOTO:", pos);
+render({go_to: pos});
 };//»
 
 const key_left = ()=>{//«
@@ -548,9 +589,13 @@ else if (scroll_num > 0){//«
 //log(cur_pos());
 //log("POS", cur_pos());
 //log("POS", cur_pos(), get_val_of_cursor());
+stat_pos();
 };//»
 const key_right = ()=>{//«
 if (!cur_span || cur_span.toggled) return;
+if (cur_pos() + 1 > nb - 1){
+return;
+}
 if (cur_span.nextSibling){//«
 	cur_span.off();
 	cur_span = cur_span.nextSibling;
@@ -574,12 +619,15 @@ else{//«
 	cur_span = cur_line.children[x];
 	cur_span.on();
 }//»
+stat_pos();
 //log("POS", cur_pos(), get_val_of_cursor());
 }//»
 const key_down = ()=> {//«
+	if (!cur_span) return;
 	if (cur_span.toggled) return;
-//log("cur_line", cur_line);
-//log("cur_line.nextSibling", cur_line.nextSibling);
+	if (cur_pos() + 16 > nb - 1){
+		return;
+	}
 	if (cur_line.nextSibling){
 //log(2);
 		y++;
@@ -596,20 +644,16 @@ const key_down = ()=> {//«
 		render();
 		cur_line = tabdiv.children[tabdiv.children.length-1];
 		if (cur_line.children[x]) {
-//log(4);
 			cur_span.off();
 			cur_span = cur_line.children[x];
 			cur_span.on();
 		}
 		else{
-//log(5);
 			scroll_num--;
 			render();
 		}
 	}
-//log(cur_pos());
-//log("POS", cur_pos());
-//log("POS", cur_pos(), get_val_of_cursor());
+	stat_pos();
 }//»
 const key_up = ()=>{//«
 //	if (!cur_span) return;
@@ -641,9 +685,7 @@ const key_up = ()=>{//«
 //			cwarn("TOP!");
 	}
 
-//log("POS", cur_pos(), get_val_of_cursor());
-//log("POS", cur_pos());
-//log(cur_pos());
+	stat_pos();
 }//»
 
 const key_enter = ()=>{//«
@@ -653,11 +695,12 @@ cwarn("Not editing value in text mode");
 return;
 }
 if (cur_span.toggled) {//«
+log("CUR_SPAN.toggled");
 let strval;
 let newval = cur_span._input.value;
-if (newval.match(/^[0-9a-f][0-9a-f]$/i)){
-cwarn("NEW VAL", newval);
+if (newval.match(/^[0-9a-f][0-9a-f]?$/i)){
 strval = set_val_of_cursor(parseInt(`0x${newval}`));
+log("DID SET", strval);
 }
 else{
 cwarn("Ignoring the value");
@@ -666,6 +709,18 @@ cwarn("Ignoring the value");
 	cur_span.innerHTML=`${strval[0]}${strval[1]} `;
 	delete cur_span.toggled;
 	cur_span.on();
+if (replace_mode){
+if(cur_pos()+1== nb){
+
+cwarn("AT THE END");
+
+}
+else {
+key_right();
+key_enter();
+}
+}
+
 //	render();
 }//»
 else {//«
@@ -705,9 +760,12 @@ else {//«
 	cur_span._add(inp);
 	cur_span._input = inp;
 	let binch = get_val_of_cursor();
+log("BINCH", binch);
+setTimeout(()=>{
 	inp.value = binch;
 	inp.focus();
 	inp.select();
+}, 0);
 }//»
 }//»
 
@@ -721,6 +779,7 @@ const key_pgdown = ()=>{//«
 	if (cur_span) cur_span.off();
 	cur_span = cur_line.children[x];
 	cur_span.on();
+	stat_pos();
 };//»
 const key_pgup = ()=>{//«
 	if (cur_span && cur_span.toggled) return;
@@ -731,18 +790,21 @@ const key_pgup = ()=>{//«
 	if (cur_span) cur_span.off();
 	cur_span = cur_line.children[x];
 	cur_span.on();
+	stat_pos();
 };//»
 const key_home = ()=> {//«
 	if (cur_span && cur_span.toggled) return;
 	if (scroll_num == 0 ) return;
 	scroll_num=0;
 	render();
+	stat_pos();
 };//»
 const key_end = ()=> {//«
 	if (cur_span && cur_span.toggled) return;
 	if (scroll_num == lines.length-h) return;
 	scroll_num = lines.length-h;
 	render();
+	stat_pos();
 };//»
 
 const toggle_text_mode = ()=>{//«
@@ -784,8 +846,8 @@ const open_new_window = ()=>{
 cwarn("OPEN NEW!");
 }
 const save_context_cb = async()=>{
-cwarn(`SAVE_CB (FP:${!!Win.fullpath})`);
-log(`FP<${Win.fullpath}>`);
+//cwarn(`SAVE_CB (FP:${!!Win.fullpath})`);
+//log(`FP<${Win.fullpath}>`);
 if (globals.read_only) return popup("Cannot save in 'read only' mode");
 let rv = await Win.saveFile();
 if (Number.isFinite(rv)) {
@@ -814,12 +876,17 @@ this.getContext = ()=>{//«
     return arr;
 };//»
 this.getValue = ()=>{
+cwarn("HAVE BYTES?", !!bytes);
+if (!bytes) {
+	return new Uint8Array(0);
+}
 return bytes;
 };
 
 this.onescape=()=>{//«
 //log("ESCAPE!");
 if (!cur_span) return;
+replace_mode = false;
 if (cur_span.toggled) {
 	let binch = get_val_of_cursor();
 	cur_span.innerHTML=`${binch[0]}${binch[1]} `;
@@ -846,7 +913,13 @@ else if (k=="\x20_") toggle_text_mode();
 else if (k=="/_") goto_num();
 else if (k=="h_") toggle_base_of_line_nums();
 
-else if (k=="RIGHT_C") try_ins_bytes();
+else if (k=="i_") try_ins_bytes();
+//else if (k=="RIGHT_C") try_ins_bytes();
+else if (k=="a_") {
+//else if (k=="RIGHT_CA") {
+if (cur_span && cur_span.toggled) return;
+try_append_bytes();
+}
 else if (k=="LEFT_C") try_del_bytes();
 	
 else if (k=="m_"){//«
@@ -865,9 +938,21 @@ cwarn("RENDER");
 render();
 }//»
 else if (k=="s_C"){
-//cwarn("SAVE???");
 save_context_cb();
 }
+else if (k=="x_"){
+try_erase_char();
+}
+else if (k=="r_S"){//«
+replace_mode = !replace_mode;
+cwarn("REPLACE MODE", replace_mode);
+if (replace_mode) {
+//log("ENTER");
+	key_enter();
+}
+else cwarn("NOTHING")
+}//»
+
 };//»
 
 
@@ -877,9 +962,10 @@ log("dev.BinEdit");
 
 }
 
-/*
+/*«OLD
 this.onkeyup=(e,k)=>{
 	if (["DOWN_","UP_","PGDOWN_","PGUP_"].includes(k)) render();
 };
-*/
+»*/
+
 })();
