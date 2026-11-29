@@ -1,11 +1,13 @@
 (()=>{"use strict";const APPNAME="dev.BinEdit";
-
-/* Need to figure out how to place the cursor back where it is meant to be after doing
-various edit operation that repaint the entire screem.
+/*11/29/26: How to do a simple selection between thei vis_mark_cur and vis_mark_init
 */
-/*11/27/26: When editing the values, doing render() reverts back to the old values while
+/* 11/28/26: Need to figure out how to place the cursor back where it is meant to be after doing«
+various edit operations (like inserting null bytes) that repaint the entire screem.
+»*/
+/*11/27/26: When editing the values, doing render() reverts back to the old values while«
 make_lines() uses the new value that was put into bytes.
-*/
+»*/
+
 /*11/26/26:«
 
 Want to escape the cur_span, and reset it at the upper right corner.
@@ -27,10 +29,14 @@ const USE_CHAR_W = 16;
 
 LOTW.apps[APPNAME] = function(Win) {
 
+let vis_mark_mode = true;
+let vis_mark_init = 5;
+let vis_mark_cur = 8;
+
 //Var«
 
 const {Main, Desk} = Win;
-
+let ROW_STRIDE = 16;
 let MAX_PG_SZ = 25000;
 let lines;
 let text_lines;
@@ -61,14 +67,16 @@ let killed = false;
 let start_byte;
 let char_w;
 
-let BASE=16;
+let BASE=10;
 let is_going_to = false;
 let replace_mode = false;
+
 //»
 
 //DOM«
 let cur_span;
 let cur_line;
+
 
 let wrapdiv = make('div');
 wrapdiv._bgcol="#000";
@@ -197,10 +205,10 @@ const cur_pos = ()=>{//«
 	let ch_num = ry+over_x;
 	return ch_num;
 };//»
-let stat_pos = ()=>{//«
+const stat_pos = ()=>{//«
 	let num = cur_pos();
 	let str = num.toString(16);
-	messdiv.innerText=`Pos: 0x${str}`;
+	messdiv.innerText=`\xa0\xa0Pos: 0x${str}`;
 };//»
 
 const stat=(opts={})=>{//«
@@ -264,10 +272,12 @@ log(wrapdiv);
     tdiv.innerHTML="";
     wrapdiv._over="hidden";
 }//»
-const render=(opts={})=>{//«
+let selected;
+const render = (opts={}) =>{//«
 //log(x, y, scroll_num);
+	selected = [];
 	let {fast, go_to}=opts;
-	go_to = cur_pos();
+	if (!Number.isFinite(go_to)) go_to = cur_pos();
 //cwarn("GOTO", go_to);
 	if (text_mode) lines = text_lines;
 	else lines = bin_lines;
@@ -320,13 +330,31 @@ const render=(opts={})=>{//«
 					nsp._tcol="#ccc";
 					nsp._fw="bold";
 				};
+				nsp.sel=()=>{
+					nsp._bgcol = "#ccc";
+					nsp._tcol = "#000";
+					selected.push(nsp);
+				};
+				let which = iter+from;
 				if (Number.isFinite(go_to)){
-					if (iter+from===go_to){
+//					if (iter+from===go_to){
+					if (which===go_to){
 						if (cur_span) cur_span.off();
 						cur_span = nsp;
 						nsp.on();
 					}
 				}
+//log(vis_mark_mode);
+if (vis_mark_mode){
+//vis_mark_cur,vis_mark_init
+//log(vis_mark_mode, vis_mark_cur, vis_mark_init, which);
+if (vis_mark_cur < vis_mark_init  && which >= vis_mark_cur && which <= vis_mark_init) {
+	nsp.sel();
+}
+else if (vis_mark_cur > vis_mark_init  && which <= vis_mark_cur && which >= vis_mark_init) {
+	nsp.sel();
+}
+}
 				nsp.off=()=>{
 					loaddiv.innerHTML="";
 					nsp._bgcol="";
@@ -475,20 +503,10 @@ const goto_num = async()=>{//«
 	scroll_num = Math.floor(num/ch_w);
 	render({go_to: num});
 }//»
-
-const try_del_bytes = async()=>{//«
-
-log("BACKSPACE");
-let num_str = await popin(`Delete how many bytes?`, {enterOK: true});
-if (!num_str) return;
-let num = num_str.ppi();
-if (isNaN(num)) return;
-log(`DO DEL: ${num}`);
-/*Get two slices: 0 -> x-num
-*/
-let pos = cur_pos();
+const do_del_bytes = async(pos, num)=>{//«
+//let pos = cur_pos();
 if (num > pos){
-cwarn(`Cannot delete > cur_pos(${pos}) bytes`);
+cwarn(`Cannot delete num (${num}) > cur_pos(${pos}) bytes`);
 return;
 }
 let slice1 = bytes.slice(0, pos - num);
@@ -500,6 +518,19 @@ nb = bytes.length;
 nb_len = (nb.toString(BASE)).length;
 for (let i=0; i < num; i++) key_left();
 make_lines();
+
+};//»
+const try_del_bytes = async()=>{//«
+
+log("BACKSPACE");
+let num_str = await popin(`Delete how many bytes?`, {enterOK: true});
+if (!num_str) return;
+let num = num_str.ppi();
+if (isNaN(num)) return;
+log(`DO DEL: ${num}`);
+/*Get two slices: 0 -> x-num
+*/
+do_del_bytes(cur_pos(), num);
 
 };//»
 const try_erase_char = async()=>{//«
@@ -534,7 +565,9 @@ start_byte = 0;
 bytes = await toBytes(new_blob);
 nb = bytes.length;
 nb_len = (nb.toString(BASE)).length;
+let scroll_num_hold = scroll_num;
 init();
+scroll_num = scroll_num_hold;
 render({go_to: pos});
 };//»
 const try_ins_bytes = async()=>{//«
@@ -562,6 +595,12 @@ render({go_to: pos});
 };//»
 
 const key_left = ()=>{//«
+if (vis_mark_mode){
+//cwarn("VIS_MARK_CUR LEFT");
+vis_mark_cur--;
+render();
+return;
+}
 if (!cur_span || cur_span.toggled) return;
 if (cur_span.previousSibling){//«
 	cur_span.off();
@@ -592,6 +631,13 @@ else if (scroll_num > 0){//«
 stat_pos();
 };//»
 const key_right = ()=>{//«
+if (vis_mark_mode){
+//cwarn("VIS_MARK_CUR RIGHT");
+
+vis_mark_cur++;
+render();
+return;
+}
 if (!cur_span || cur_span.toggled) return;
 if (cur_pos() + 1 > nb - 1){
 return;
@@ -623,6 +669,14 @@ stat_pos();
 //log("POS", cur_pos(), get_val_of_cursor());
 }//»
 const key_down = ()=> {//«
+if (vis_mark_mode){
+//cwarn("VIS_MARK_CUR DOWN");
+
+vis_mark_cur+=ROW_STRIDE;
+if (vis_mark_cur >= nb) vis_mark_cur = nb-1;
+render();
+return;
+}
 	if (!cur_span) return;
 	if (cur_span.toggled) return;
 	if (cur_pos() + 16 > nb - 1){
@@ -656,6 +710,13 @@ const key_down = ()=> {//«
 	stat_pos();
 }//»
 const key_up = ()=>{//«
+if (vis_mark_mode){
+//cwarn("VIS_MARK_CUR UP");
+vis_mark_cur-=ROW_STRIDE;
+if (vis_mark_cur < 0) vis_mark_cur = 0;
+render();
+return;
+}
 //	if (!cur_span) return;
 
 	if (!cur_span) {
@@ -887,6 +948,14 @@ this.onescape=()=>{//«
 //log("ESCAPE!");
 if (!cur_span) return;
 replace_mode = false;
+
+if (selected){
+for (let sp of selected) {
+	sp.off();
+}
+}
+vis_mark_mode=false;
+vis_mark_init = vis_mark_cur = null;
 if (cur_span.toggled) {
 	let binch = get_val_of_cursor();
 	cur_span.innerHTML=`${binch[0]}${binch[1]} `;
@@ -903,14 +972,20 @@ else if (k=="RIGHT_") key_right();
 else if(k=="LEFT_") key_left();
 else if (k=="DOWN_") key_down();
 else if (k=="UP_") key_up();
-
+else if (k=="BACK_"){//«
+//if (!cur_pos()) return;
+do_del_bytes(cur_pos(), 1);
+}//»
 else if(k=="PGDOWN_") key_pgdown();
 else if(k=="PGUP_") key_pgup();
 else if (k=="HOME_") key_home();
 else if (k=="END_") key_end();
 else if (k=="\x20_") toggle_text_mode();
 	
-else if (k=="/_") goto_num();
+else if (k=="/_") {
+log(scroll_num);
+	goto_num();
+}
 else if (k=="h_") toggle_base_of_line_nums();
 
 else if (k=="i_") try_ins_bytes();
@@ -940,9 +1015,22 @@ render();
 else if (k=="s_C"){
 save_context_cb();
 }
-else if (k=="x_"){
-try_erase_char();
+///*
+else if (k=="DEL_"||k=="x_"){
+if (vis_mark_mode){
+log(vis_mark_init, vis_mark_cur);
+if (vis_mark_init > vis_mark_cur) {
+	do_del_bytes(vis_mark_cur, vis_mark_init-vis_mark_cur);
 }
+else if (vis_mark_init < vis_mark_cur) {
+	do_del_bytes(vis_mark_init, vis_mark_cur-vis_mark_init);
+}
+vis_mark_mode = false;
+render();
+}
+else try_erase_char();
+}
+//*/
 else if (k=="r_S"){//«
 replace_mode = !replace_mode;
 cwarn("REPLACE MODE", replace_mode);
@@ -952,9 +1040,22 @@ if (replace_mode) {
 }
 else cwarn("NOTHING")
 }//»
-
+else if (k=="v_"){
+vis_mark_mode=!vis_mark_mode;
+cwarn("VIS_MARK_MODE",vis_mark_mode);
+vis_mark_init = vis_mark_cur = cur_pos();
+}
+else if (k=="q_"){
+//log("GOTO 10");
+render({go_to: 10});
+}
+else if (k=="w_"){
+render({go_to: 20});
+}
+//else if (k=="e_"){
+//render({go_to: 30});
+//}
 };//»
-
 
 log("dev.BinEdit");
 
