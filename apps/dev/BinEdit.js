@@ -135,9 +135,9 @@ txtdiv._w = "16em";
 txtdiv._h = "100%";
 txtdiv._x = 1000;
 txtdiv._bgcol="#070707";
-txtdiv.style.borderLeft="1px dotted gray";
+//txtdiv.style.borderLeft="1px dotted gray";
 //txtdiv.innerHTML="0123456789abcdef";
-txtdiv.innerHTML="................";
+//txtdiv.innerHTML="................";
 wrapdiv._add(txtdiv);
 
 let textarea = make('textarea');//«
@@ -195,10 +195,13 @@ bin_lines[ln_num][ln_x+1] = binch[1];
 if (byt >= 0x20 && byt <= 0x7e){
 let ch = String.fromCharCode(byt);
 cwarn(`${byt} -> ${ch}`);
-	text_lines[ln_num][ln_x] = ch;
+//	text_lines[ln_num][ln_x] = ch;
+	text_lines[ln_num][x] = ch;
 }
 else{
-	text_lines[ln_num][ln_x] = "\xa0";
+//	text_lines[ln_num][ln_x] = "\xa0";
+//	text_lines[ln_num][x] = "\xa0";
+	text_lines[ln_num][x] = ".";
 }
 	return binch;
 
@@ -383,13 +386,18 @@ const render = (opts={}) =>{//«
 	}//»
 
 	let use_text_lines = text_lines.slice(scroll_num, scroll_num+len);
-	let use_text_lines_str = use_text_lines.join("\n");
-	txtdiv.innerText = use_text_lines_str;
+let text_lines_str="";
+for (let i=0; i < use_text_lines.length; i++){
+text_lines_str+=use_text_lines[i].join("")+"\n";
+}
+//log(use_text_lines);
+//	let use_text_lines_str = use_text_lines.join("\n");
+	txtdiv.innerText = text_lines_str;
 
 	stat({go_to});
 
 };//»
-const make_lines=(opts={})=>{//«
+const make_lines = (opts={})=>{//«
 	if (is_loading) return;
 	let go_to = opts.go_to;
 	if (!go_to) go_to = 0;
@@ -417,19 +425,19 @@ const make_lines=(opts={})=>{//«
 		for (; i < to; i+=ch_w){
 			nb_done = i;
 			let binln=[];
-//			let txtln = [];
-			let txtln = "";
+			let txtln = [];
+//			let txtln = "";
 			for (let j=i; j < i+ch_w; j++){
 				if (j >= nb) break;
 				let byt = bytes[j];
 				let binch = byt.toString(16).lpad(2,"0")
 				binln.push(binch[0],binch[1]," ")
 //				if (byt >= 33 && byt <= 126) txtln.push(String.fromCharCode(byt),"\xa0"," ");
-//				if (byt >= 33 && byt <= 126) txtln.push(String.fromCharCode(byt));
-				if (byt >= 33 && byt <= 126) txtln+=String.fromCharCode(byt);
+				if (byt >= 33 && byt <= 126) txtln.push(String.fromCharCode(byt));
+//				if (byt >= 33 && byt <= 126) txtln+=String.fromCharCode(byt);
 				else{
-					txtln+=".";
-//					txtln.push(".");
+//					txtln+=".";
+					txtln.push(".");
 //					txtln.push("\xa0","\xa0"," ");
 				}
 /*
