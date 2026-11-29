@@ -31,7 +31,7 @@ LOTW.apps[APPNAME] = function(Win) {
 
 let vis_mark_mode = true;
 let vis_mark_init = 5;
-let vis_mark_cur = 8;
+let vis_mark_cur = 9;
 
 //Var«
 
@@ -348,10 +348,10 @@ const render = (opts={}) =>{//«
 if (vis_mark_mode){
 //vis_mark_cur,vis_mark_init
 //log(vis_mark_mode, vis_mark_cur, vis_mark_init, which);
-if (vis_mark_cur < vis_mark_init  && which >= vis_mark_cur && which <= vis_mark_init) {
+if (vis_mark_cur < vis_mark_init  && which > vis_mark_cur && which <= vis_mark_init) {
 	nsp.sel();
 }
-else if (vis_mark_cur > vis_mark_init  && which <= vis_mark_cur && which >= vis_mark_init) {
+else if (vis_mark_cur > vis_mark_init  && which < vis_mark_cur && which >= vis_mark_init) {
 	nsp.sel();
 }
 }
@@ -509,6 +509,7 @@ if (num > pos){
 cwarn(`Cannot delete num (${num}) > cur_pos(${pos}) bytes`);
 return;
 }
+cwarn(`do_del_bytes: pos=${pos}  num=${num}`);
 let slice1 = bytes.slice(0, pos - num);
 let slice2 = bytes.slice(pos);
 let new_blob = new Blob([slice1, slice2]);
@@ -1018,12 +1019,12 @@ save_context_cb();
 ///*
 else if (k=="DEL_"||k=="x_"){
 if (vis_mark_mode){
-log(vis_mark_init, vis_mark_cur);
+//log(vis_mark_init, vis_mark_cur);
 if (vis_mark_init > vis_mark_cur) {
-	do_del_bytes(vis_mark_cur, vis_mark_init-vis_mark_cur);
+	do_del_bytes(vis_mark_init, vis_mark_init-vis_mark_cur);
 }
 else if (vis_mark_init < vis_mark_cur) {
-	do_del_bytes(vis_mark_init, vis_mark_cur-vis_mark_init);
+	do_del_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init);
 }
 vis_mark_mode = false;
 render();
