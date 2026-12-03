@@ -1203,6 +1203,7 @@ scrollIntoView(opts={}){//«
 	if (!opts.noSetY) this.y=lines.length - 1 - this.scrollNum;
 	return did_scroll;
 }//»
+/*
 setBgRows(){//«
 //SJRMSJR
 	this.bgdiv.innerHTML = "<div> </div>".repeat(this.nRows);
@@ -1213,6 +1214,7 @@ setBgRows(){//«
 	}
 	this.bgRowStyles = stys;
 }//»
+*/
 resize(opts={}) {//«
 	if (this.Win.killed) return;
 	const{actor, renderDiv, wrapdiv, main}=this;
@@ -1258,7 +1260,7 @@ resize(opts={}) {//«
 	}
 	if (!(oldw==this.w&&oldh==this.h)) this.doOverlay(this.w+"x"+this.h);
 	this.lineHeight = wrapdiv.clientHeight/this.h;
-	this.setBgRows();
+//	this.setBgRows();
 	this.scrollIntoView();
 	this.scrollMiddle();
 

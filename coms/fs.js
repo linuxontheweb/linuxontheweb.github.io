@@ -1291,6 +1291,95 @@ cwarn(`LESS SCRIPT NOT FOUND!?!?!`);
 }//»
 
 }//»
+const com_bvi = class extends Com{//«
+static getOpts(){
+	return {s:{}};
+}
+async init(){//«
+	if (this.term.actor) {
+		return this.no(`the screen is already grabbed by: '${this.term.actor.comName}'`);
+	}
+	if (!await util.loadMod("term.bvi")) {
+		this.no("could not load the binary editor module");
+		return;
+	}
+	this.bvi = new NS.mods["term.bvi"](this.term);
+	this.bvi.exitChars=["q"];
+	let path = this.args[0];
+	let arr;
+	let name;
+	let val;
+	if (!path) {
+		if (this.haveStdin) {
+			arr=[];
+//			use_stdin = true;
+			name = "*stdin*";
+		}
+		else{
+			arr = this.term.getBuffer();
+			name = "*buffer*";
+		}
+	}
+	else {
+		let fullpath = normPath(path, this.env.cwd.cwd);
+		let node = await fullpath.toNode();
+		if (!node) {
+			return this.no(`${fullpath}: no such file or directory`);
+		}
+		if (node.isDir) {
+//		if (node.appName === FOLDER_APP) {
+			return this.no(`${fullpath}: is a directory`);
+		}
+//		let val = await node.getValue({text:true});
+//cwarn("GET BYTES VAL FROM NODE", node);
+		val = await node.bytes;
+//log(val);
+/*
+		if (val) arr = val.split("\n");
+		else if (val === null){
+			return this.no(`${fullpath}: could not get the contents`);
+		}
+		else arr = [];
+*/
+		name = node.name;
+	}
+
+//Imitate a multiline selection
+//	let sels=[];
+//	for (let ln of arr) sels.push(false);
+//	this.pager.multilineSels = sels;
+//	this.awaitCb = this.pager.init(arr, name, {opts, lineSelect: true});
+
+	this.awaitCb = this.bvi.init(val, name, {opts:this.opts});
+//	this.#readStdin();
+}//»
+/*
+async #readStdin(){//«
+	if (!this.useStdin) return;
+	while (true){
+		let rv = await this.readStdinChunk();
+		if (isEOF(rv)){
+			break;
+		}
+		this.pager.addLines([rv]);
+	}
+}//»
+*/
+async run(){//«
+	while (!await this.awaitCb){
+		let scr = document.getElementById(`script_mods.term.bvi`);
+		if (scr) scr._del();
+		else{
+cwarn(`LESS SCRIPT NOT FOUND!?!?!`);
+		}
+		delete NS.mods["term.bvi"];
+		this.term.refresh();
+		await this.init();
+	}
+	this.ok();
+}//»
+
+}//»
 
 const com_grep = class extends Com{//«
 //#re;
@@ -2176,6 +2265,7 @@ cut: com_cut,
 grep: com_grep,
 dl: com_dl,
 less:com_less,
+bvi:com_bvi,
 mkdir: com_mkdir,
 rmdir: com_rmdir,
 mv: com_mv,

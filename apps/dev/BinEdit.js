@@ -1,6 +1,23 @@
 (()=>{"use strict";const APPNAME="dev.BinEdit";
-/*
+/*12/3/26
+@WNSMEIO Needed tp put the cursor's go_to in do_del_bytes, rather than in the later render.
+There is an await in do_del_bytes which converts the new Blob into Uint8Array. This kind
+of await'ing is what we need to watch out for in the rest of this.
 */
+/*12/2/26:«
+
+Enter visual select mode by pressing 'v', then press right a few times, then press escape.
+Then press right, and the position reported at the bottom left is a few greater that it
+really is.
+
+x vs vis_mark_cur vs cur_span? 
+I think these should always be the same.
+»*/
+/*11/30/26: «
+When doing the first backspace, after using the arrow key, the byte under the cursor gets
+deleted, and then with ensuing backspaces, the byte before the cursor gets deleted (which
+is correct).
+»*/
 /*11/29/26: How to do a simple selection between thei vis_mark_cur and vis_mark_init
 */
 /* 11/28/26: Need to figure out how to place the cursor back where it is meant to be after doing«
@@ -223,17 +240,40 @@ const get_val_of_cursor=()=>{//«
 	let binch = byt.toString(16).lpad(2,"0")
 	return binch;
 
-};//»
+};
 const cur_pos = () => {//«
-	let over_x = USE_CHAR_W + x;
-	let ry = (y+scroll_num-1)*USE_CHAR_W;
-	let ch_num = ry+over_x;
+//	let over_x = USE_CHAR_W + x;
+//cwarn("CUR_POS");
+//log(`let over_x = USE_CHAR_W(${USE_CHAR_W}) + x(${x});`);
+	let ry = (y+scroll_num)*USE_CHAR_W;
+//log(`let ry = (y(${y})+scroll_num(${scroll_num})-1)*USE_CHAR_W;`);
+	let ch_num = ry+x;
+//log(`let ch_num = ry(${ry})+over_x(${over_x});`);
+//log(`return ch_num(${ch_num})`);
+//log(`return ch_num(${ch_num});`);
+//log(ch_num);
 	return ch_num;
 };//»
+//»
+/*
+const cur_pos = () => {//«
+	let over_x = USE_CHAR_W + x;
+//cwarn("CUR_POS");
+//log(`let over_x = USE_CHAR_W(${USE_CHAR_W}) + x(${x});`);
+	let ry = (y+scroll_num-1)*USE_CHAR_W;
+//log(`let ry = (y(${y})+scroll_num(${scroll_num})-1)*USE_CHAR_W;`);
+	let ch_num = ry+over_x;
+//log(`let ch_num = ry(${ry})+over_x(${over_x});`);
+//log(`return ch_num(${ch_num})`);
+//log(`return ch_num(${ch_num});`);
+	return ch_num;
+};//»
+*/
 const stat_pos = ()=>{//«
 	let num = cur_pos();
-	let str = num.toString(16);
-	messdiv.innerText=`\xa0\xa0Pos: 0x${str}`;
+	let str = num.toString(BASE);
+	messdiv.innerText=`\xa0\xa0Pos: ${str}`;
+//	messdiv.innerText=`\xa0\xa0Pos: 0x${str}`;
 };//»
 
 const stat=(opts={})=>{//«
@@ -297,9 +337,10 @@ log(wrapdiv);
     tdiv.innerHTML="";
     wrapdiv._over="hidden";
 }//»
-const render = (opts={}) =>{//«
+const render = (opts={}, which) =>{//«
 	selected = [];
 	let {fast, go_to}=opts;
+cwarn(`GOTO: ${go_to}`, which);
 	if (!Number.isFinite(go_to)) go_to = cur_pos();
 	let usescroll = scroll_num;
 	let scry = usescroll;
@@ -384,6 +425,13 @@ log(`CUR_POS: ${x},${y}`);
 //}
 			};//»
 */
+			nsp.x_pos = ()=>{
+				let cur_line = nsp.parentNode;
+				let kids = Array.from(cur_line.children);
+				let which = kids.indexOf(cur_span);
+				if (which == -1) return 0;
+				return which;
+			};
 			let which = iter+from;
 			nsp._iter = which;
 			if (Number.isFinite(go_to)){
@@ -427,6 +475,7 @@ log(`CUR_POS: ${x},${y}`);
 
 };//»
 const make_lines = (opts={})=>{//«
+log("MAKE_LINES");
 	if (is_loading) return;
 	let go_to = opts.go_to;
 	if (!go_to) go_to = 0;
@@ -488,7 +537,7 @@ const make_lines = (opts={})=>{//«
 			stat();
 			if (start_byte){
 				scroll_num = Math.floor(start_byte/Math.floor(ncols/3));
-				render({go_to});	
+				render({go_to}, 2);	
 			}
 		}
 		else {
@@ -499,7 +548,7 @@ const make_lines = (opts={})=>{//«
 	}
 	dopage();
 //	render({go_to: 0});
-	render({go_to});
+	render({go_to}, 3);
 };//»
 
 const resize=(if_init)=>{//«
@@ -510,7 +559,7 @@ const resize=(if_init)=>{//«
 	wrapdiv._h=Main.clientHeight;
     ncols=nrows=0;
 	getgrid();
-	if (char_w === char_w_hold) return render();
+	if (char_w === char_w_hold) return render({}, 4);
 	if (check_stop_loading_interval) {
 		clearInterval(check_stop_loading_interval);
 		check_stop_loading_interval = null;
@@ -560,20 +609,23 @@ const goto_num = async()=>{//«
 	if (num<0) num=0;
 	else if (num > nb-1) num = nb-1;
 	scroll_num = Math.floor(num/ch_w);
-	render({go_to: num});
+	render({go_to: num}, 6);
 }//»
 const do_copy_bytes = async(pos, num)=>{//«
 //log("YANK");
 yank_buffer = bytes.slice(pos-num, pos);
 log(yank_buffer);
 };//»
-const do_del_bytes = async(pos, num)=>{//«
+const do_del_bytes = async(pos, num, opts={})=>{//«
+log(`pos(${pos})  num(${num})`);
 	if (num > pos){
 cwarn(`Cannot delete num (${num}) > cur_pos(${pos}) bytes`);
 		return;
 	}
 //cwarn(`do_del_bytes: pos=${pos}  num=${num}`);
-	let go_to = cur_pos();
+	let go_to;
+	if (Number.isFinite(opts.go_to)) go_to = opts.go_to;
+	else go_to = cur_pos();
 //log("GOTO", go_to);
 	yank_buffer = bytes.slice(pos-num, pos);
 	let slice1 = bytes.slice(0, pos - num);
@@ -585,7 +637,6 @@ cwarn(`Cannot delete num (${num}) > cur_pos(${pos}) bytes`);
 	nb_len = (nb.toString(BASE)).length;
 	for (let i=0; i < num; i++) key_left();
 	make_lines({go_to});
-//	make_lines();
 };//»
 const try_del_bytes = async()=>{//«
 
@@ -599,6 +650,7 @@ const try_del_bytes = async()=>{//«
 
 };//»
 const del_one_byte = async()=>{//«
+//cwarn("DEL_ONE");
 	let pos = cur_pos();
 	let num = 1;
 	yank_buffer = bytes.slice(pos-num+1, pos+1);
@@ -609,7 +661,10 @@ const del_one_byte = async()=>{//«
 	bytes = new_bytes;
 	nb = bytes.length;
 	nb_len = (nb.toString(BASE)).length;
-	if (pos == nb) key_left();
+	if (pos == nb && pos > 0) {
+		key_left();
+		pos--;
+	}
 	make_lines({go_to: pos});
 
 };//»
@@ -633,7 +688,7 @@ const try_append_bytes = async()=>{//«
 	let scroll_num_hold = scroll_num;
 	init();
 	scroll_num = scroll_num_hold;
-	render({go_to: pos});
+	render({go_to: pos}, 7);
 };//»
 const try_ins_bytes = async()=>{//«
 let num_str = await popin(`Insert how many bytes?`, {enterOK: true});
@@ -656,7 +711,8 @@ nb = bytes.length;
 nb_len = (nb.toString(BASE)).length;
 init();
 cwarn("GOTO:", pos);
-render({go_to: pos});
+render({go_to: pos}, 8);
+
 };//»
 const do_paste = async(buf, if_ins)=>{//«
 	let add_1;
@@ -673,19 +729,24 @@ const do_paste = async(buf, if_ins)=>{//«
 	let scroll_num_hold = scroll_num;
 	init();
 	scroll_num = scroll_num_hold;
-	render({go_to: pos});
+	render({go_to: pos}, 9);
 };//»
 
 const key_left = ()=>{//«
 if (vis_mark_mode){//«
+	if (cur_pos() == 0) return;
 	vis_mark_cur--;
-	render();
+	x--;
+	render({}, 10);
 	return;
 }//»
 if (!cur_span || cur_span.toggled) return;
 if (cur_span.previousSibling){//«
+//log(1);
 	cur_span.off();
+//log(1, cur_span);
 	cur_span = cur_span.previousSibling;
+//log(2, cur_span);
 	cur_span.on();
 	x--;
 }//»
@@ -699,7 +760,7 @@ else if (cur_line.previousSibling){//«
 }//»
 else if (scroll_num > 0){//«
 	scroll_num--;
-	render();
+	render({}, 11);
 	cur_line = tabdiv.children[0];
 	x = cur_line.children.length - 1;
 	cur_span.off();
@@ -711,9 +772,12 @@ stat_pos();
 const key_right = ()=>{//«
 if (vis_mark_mode){
 //cwarn("VIS_MARK_CUR RIGHT");
-
+if (cur_pos()===nb) {
+return;
+}
 vis_mark_cur++;
-render();
+x++;
+render({}, 12);
 return;
 }
 if (!cur_span || cur_span.toggled) return;
@@ -736,7 +800,7 @@ else if (cur_line.nextSibling){//«
 }//»
 else{//«
 	scroll_num++;
-	render();
+	render({}, 13);
 	x=0;
 	cur_line = tabdiv.children[tabdiv.children.length-1];
 	cur_span.off();
@@ -744,25 +808,30 @@ else{//«
 	cur_span.on();
 }//»
 stat_pos();
-//log("POS", cur_pos(), get_val_of_cursor());
 }//»
 const key_down = ()=> {//«
-	if (vis_mark_mode){
+	if (vis_mark_mode){//«
 cwarn("VIS_MARK_CUR DOWN");
 		vis_mark_cur+=ROW_STRIDE;
-		if (vis_mark_cur >= nb) vis_mark_cur = nb-1;
-		if (!cur_line.nextSibling) scroll_num++;
-
-		render();
+		if (vis_mark_cur >= nb) {
+			vis_mark_cur = nb-1;
+//			return;
+		}
+		if (cur_line.nextSibling){
+			cur_line = cur_line.nextSibling;
+			y++;
+		}
+		else {
+			scroll_num++;
+			cur_line = tabdiv.children[tabdiv.children.length-1];
+		}
+		render({}, 14);
 		return;
-	}
-//log(1);
+	}//»
 	if (!cur_span) return;
-//log(2);
 	if (cur_span.toggled) return;
-//log(3);
-	if (cur_pos() + 16 > nb - 1){
-log(`4: ${cur_pos() + 16} > ${nb-1}`);
+	if (cur_pos() + 16 > nb - 1){//«
+//log(`4: ${cur_pos() + 16} > ${nb-1}`);
 		let go_fwd = 16;
 		let use_cur = cur_pos();
 		while (go_fwd >= 0 && use_cur + go_fwd > nb - 1){
@@ -770,69 +839,76 @@ log(`4: ${cur_pos() + 16} > ${nb-1}`);
 		}
 		for (let i=0; i < go_fwd; i++) key_right();
 		return;
-	}
-//log(5);
-	if (cur_line.nextSibling){
-//log(6);
+	}/* » */
+	if (cur_line.nextSibling){/* « */
 		y++;
 		cur_line = cur_line.nextSibling;
 		cur_span.off();
 		cur_span = cur_line.children[x];
 		cur_span.on();
-	}
-	else{
-//log(7);
+	}/* » */
+	else{//«
 		scroll_num++;
-		render();
+		render({}, 15);
 		cur_line = tabdiv.children[tabdiv.children.length-1];
 		if (cur_line.children[x]) {
-//log(8);
 			cur_span.off();
 			cur_span = cur_line.children[x];
 			cur_span.on();
 		}
 		else{
-//log(9);
 			scroll_num--;
-			render();
+			render({}, 16);
 		}
-	}
+	}//»
 	stat_pos();
 }//»
 const key_up = ()=>{//«
-if (vis_mark_mode){
-//cwarn("VIS_MARK_CUR UP");
+if (vis_mark_mode){//«
+cwarn("VIS_MARK_CUR UP");
+
 vis_mark_cur-=ROW_STRIDE;
 if (vis_mark_cur < 0) vis_mark_cur = 0;
-if (scroll_num && !cur_line.previousSibling) scroll_num--;
-render();
-return;
+if (y > 0){
+	y--;
 }
+else if (scroll_num && !cur_line.previousSibling) {
+	scroll_num--;
+	cur_line = tabdiv.children[0];
+}
+render({}, 17);
+return;
+}//»
 //	if (!cur_span) return;
 
-	if (!cur_span) {
+	if (!cur_span) {//«
 		if (scroll_num == 0) return;
 		scroll_num--;
-		render();
+		render({}, 18);
 		return;
-	}
+	}//»
 	if (cur_span.toggled) return;
 
-	if (cur_line.previousSibling){
+	if (cur_line.previousSibling){//«
 		y--;
 		cur_line = cur_line.previousSibling;
 		cur_span.off();
 		cur_span = cur_line.children[x];
-		cur_span.on();
-	}
-	else if (scroll_num > 0){
+		if (cur_span) cur_span.on();
+		else{
+			x=0;
+			cur_span = cur_line.children[x];
+			if (cur_span) cur_span.on();
+		}
+	}//»
+	else if (scroll_num > 0){//«
 		scroll_num--;
-		render();
+		render({}, 19);
 		cur_line = tabdiv.children[0];
 		cur_span.off()
 		cur_span = cur_line.children[x];
 		cur_span.on()
-	}
+	}//»
 	else{
 //			cwarn("TOP!");
 	}
@@ -847,12 +923,12 @@ cwarn("Not editing value in text mode");
 return;
 }
 if (cur_span.toggled) {//«
-log("CUR_SPAN.toggled");
+//log("CUR_SPAN.toggled");
 let strval;
 let newval = cur_span._input.value;
 if (newval.match(/^[0-9a-f][0-9a-f]?$/i)){
 strval = set_val_of_cursor(parseInt(`0x${newval}`));
-log("DID SET", strval);
+//log("DID SET", strval);
 }
 else{
 cwarn("Ignoring the value");
@@ -912,7 +988,7 @@ else {//«
 	cur_span._add(inp);
 	cur_span._input = inp;
 	let binch = get_val_of_cursor();
-log("BINCH", binch);
+//log("BINCH", binch);
 setTimeout(()=>{
 	inp.value = binch;
 	inp.focus();
@@ -926,7 +1002,8 @@ const key_pgdown = ()=>{//«
 	if(scroll_num+1+h>bin_lines.length)return;
 	scroll_num+=h;
 	if (scroll_num+h > bin_lines.length) scroll_num = bin_lines.length-h;
-	render();
+	render({}, 20);
+
 	cur_line = tabdiv.children[tabdiv.children.length-1];
 	if (cur_span) cur_span.off();
 	cur_span = cur_line.children[x];
@@ -937,7 +1014,7 @@ const key_pgup = ()=>{//«
 	if (cur_span && cur_span.toggled) return;
 	scroll_num -=h;
 	if (scroll_num<0)scroll_num=0;
-	render();
+	render({}, 21);
 	cur_line = tabdiv.children[0];
 	if (cur_span) cur_span.off();
 	cur_span = cur_line.children[x];
@@ -948,18 +1025,17 @@ const key_home = ()=> {//«
 	if (cur_span && cur_span.toggled) return;
 	if (scroll_num == 0 ) return;
 	scroll_num=0;
-	render();
+	render({}, 22);
 	stat_pos();
 };//»
 const key_end = ()=> {//«
 	if (cur_span && cur_span.toggled) return;
 	if (scroll_num == bin_lines.length-h) return;
 	scroll_num = bin_lines.length-h;
-	render();
+	render({}, 23);
 	stat_pos();
 };//»
-
-const key_del = (if_cp) => {//«
+const key_del = async(if_cp) => {//«
 	if (vis_mark_mode){
 		if (vis_mark_init > vis_mark_cur) {
 			let tmp = vis_mark_init;
@@ -967,39 +1043,59 @@ const key_del = (if_cp) => {//«
 			vis_mark_cur = tmp+1;
 		}
 //log(`init: ${vis_mark_init}, cur: ${vis_mark_cur}`);
-		if (vis_mark_init < vis_mark_cur) {
-			if (if_cp) do_copy_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init);
-			else do_del_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init);
-		}
+//		if (vis_mark_init < vis_mark_cur) {
+		if (if_cp) do_copy_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init);
+		else do_del_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init, {go_to: vis_mark_init});//WNSMEIO
+//		}
+//key_right(); key_ri
+
 		vis_mark_mode = false;
-		render();
+//		render({go_to: vis_mark_init}, 1);
+		render({}, 1);
+//key_left();
+//key_left();
 	}
 	else del_one_byte();
 };//»
 const key_a_ctrl = ()=>{//«
+if (vis_mark_mode){
+log("a_C in vis_mark_mode!");
+}
+else {
 	if (cur_span) cur_span.off();
 	x=0;
 	cur_span = cur_line.children[x];
 	cur_span.on();
+}
 };//»
 const key_e_ctrl = ()=>{//«
+if (vis_mark_mode){
+log("e_C in vis_mark_mode!");
+}
+else {
 	if (cur_span) cur_span.off();
 	x = cur_line.children.length-1;
 	cur_span = cur_line.children[x];
 	cur_span.on();
+}
 };//»
 
 const toggle_text_mode = ()=>{//«
 	text_mode = !text_mode;
-	render();
+	render({}, 24);
 };//»
 const toggle_base_of_line_nums = ()=> {//«
 	if (BASE==10) BASE=16;
 	else BASE=10;
 	nb_len = (nb.toString(BASE)).length;
-	render();
-}//»
+	render({}, 25);
 
+}//»
+/*
+const x_pos_from_cur_span = ()=>{//«
+	x = cur_span.x_pos();
+};//» 
+*/
 //»
 
 //CBs«
@@ -1065,13 +1161,13 @@ return bytes;
 };
 
 
-log("dev.BinEdit");
-
 //»
-
 this.onescape=()=>{//«
 //log("ESCAPE!");
 if (!cur_span) return;
+//x_pos_from_cur_span();
+x = cur_span.x_pos();
+
 replace_mode = false;
 
 if (selected){
@@ -1087,7 +1183,8 @@ if (vis_mark_cur < vis_mark_init){
 else {
 	go_to = vis_mark_init;
 }
-render({go_to});
+//render({go_to});
+render({}, 26);
 }
 else if (cur_span.toggled) {
 	let binch = get_val_of_cursor();
@@ -1097,7 +1194,8 @@ else if (cur_span.toggled) {
 }
 vis_mark_mode=false;
 vis_mark_init = vis_mark_cur = null;
-render({go_to});
+render({}, 27);
+//render({go_to});
 //else{
 //cwarn("NOT");
 //}
@@ -1110,11 +1208,16 @@ else if (k=="RIGHT_") key_right();
 else if(k=="LEFT_") key_left();
 else if (k=="DOWN_") key_down();
 else if (k=="UP_") key_up();
+///*
 else if (k=="BACK_"){//«
 if (cur_span.toggled) return;
-log("BACK");
+//if (cur_pos()==0) return;
+//key_left();
+//do_del_bytes(cur_pos()+1, 1);
+//do_del_bytes(cur_pos(), 1);
 do_del_bytes(cur_pos()+1, 1);
 }//»
+//*/
 else if(k=="PGDOWN_") key_pgdown();
 else if(k=="PGUP_") key_pgup();
 else if (k=="HOME_") key_home();
@@ -1144,7 +1247,7 @@ else if (k=="m_"){//«
 else if (k=="p_"){//«
 //cwarn(cur_pos());
 if (!yank_buffer) return;
-log("PASTE", yank_buffer);
+//log("PASTE", yank_buffer);
 do_paste(yank_buffer);
 }//»
 else if (k=="p_S"){//«
@@ -1157,7 +1260,7 @@ log(cur_line, cur_line.nextSibling);
 }//»
 else if (k=="r_"){//«
 cwarn("RENDER");
-render();
+render({}, 28);
 }//»
 else if (k=="s_C"){
 save_context_cb();
@@ -1209,12 +1312,26 @@ key_e_ctrl();
 else if (k=="t_"){
 log(text_lines);
 }
-else if (k=="c_"){
-log(cur_pos());
+else if (k=="c_"){/* « */
+if (!cur_span){
+x = 0; y=0; scroll_num = 0;
+render({}, 29);
 }
+x = cur_span.x_pos();
+stat_pos();
+//log(`x:${x}  |  y:${y} |  scr: ${scroll_num}:`);
+//log(cur_pos());
+
+}/* » */
 else if (k=="y_"){
 key_del(true);
 }
+/*
+else if (k=="x_S"){
+log("SHIFT_X!");
+x_pos_from_cur_span();
+}
+*/
 //else if (k=="e_"){
 //render({go_to: 30});
 //}
