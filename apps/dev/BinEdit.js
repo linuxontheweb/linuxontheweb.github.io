@@ -1,9 +1,11 @@
 (()=>{"use strict";const APPNAME="dev.BinEdit";
-/*12/3/26
+/*Let get rid of vis_mark_cur and replace it with the cur_pos().
+*/
+/*12/3/26«
 @WNSMEIO Needed tp put the cursor's go_to in do_del_bytes, rather than in the later render.
 There is an await in do_del_bytes which converts the new Blob into Uint8Array. This kind
 of await'ing is what we need to watch out for in the rest of this.
-*/
+»*/
 /*12/2/26:«
 
 Enter visual select mode by pressing 'v', then press right a few times, then press escape.
@@ -275,7 +277,9 @@ const stat_pos = ()=>{//«
 	messdiv.innerText=`\xa0\xa0Pos: ${str}`;
 //	messdiv.innerText=`\xa0\xa0Pos: 0x${str}`;
 };//»
-
+const stat_mess = mess =>{
+	messdiv.innerText = mess;
+};
 const stat=(opts={})=>{//«
 //	messdiv.innerText='Spacebar toggles ascii view. Use the arrow/paging keys to scroll';
 	stat_pos();
@@ -340,7 +344,7 @@ log(wrapdiv);
 const render = (opts={}, which) =>{//«
 	selected = [];
 	let {fast, go_to}=opts;
-cwarn(`GOTO: ${go_to}`, which);
+//cwarn(`GOTO: ${go_to}`, which);
 	if (!Number.isFinite(go_to)) go_to = cur_pos();
 	let usescroll = scroll_num;
 	let scry = usescroll;
@@ -371,6 +375,7 @@ cwarn(`GOTO: ${go_to}`, which);
 	let len = uselines.length;
 	let donum = len;
 	let iter=0;
+	let cpos = cur_pos();
 
 	for (let i = 0; i < donum; i++) {//«
 		let arr = uselines[i];
@@ -442,10 +447,12 @@ log(`CUR_POS: ${x},${y}`);
 				}
 			}
 			if (vis_mark_mode){
-				if (vis_mark_cur < vis_mark_init  && which > vis_mark_cur && which <= vis_mark_init) {
+//				if (vis_mark_cur < vis_mark_init  && which > vis_mark_cur && which <= vis_mark_init) {
+				if (cpos < vis_mark_init  && which > cpos && which <= vis_mark_init) {
 					nsp.sel();
 				}
-				else if (vis_mark_cur > vis_mark_init  && which < vis_mark_cur && which >= vis_mark_init) {
+//				else if (vis_mark_cur > vis_mark_init  && which < vis_mark_cur && which >= vis_mark_init) {
+				else if (cpos > vis_mark_init  && which < cpos && which >= vis_mark_init) {
 					nsp.sel();
 				}
 			}
@@ -475,7 +482,7 @@ log(`CUR_POS: ${x},${y}`);
 
 };//»
 const make_lines = (opts={})=>{//«
-log("MAKE_LINES");
+//log("MAKE_LINES");
 	if (is_loading) return;
 	let go_to = opts.go_to;
 	if (!go_to) go_to = 0;
@@ -614,10 +621,12 @@ const goto_num = async()=>{//«
 const do_copy_bytes = async(pos, num)=>{//«
 //log("YANK");
 yank_buffer = bytes.slice(pos-num, pos);
-log(yank_buffer);
+vis_mark_mode = false;
+render();
+stat_mess(`Yanked ${yank_buffer.length} bytes`);
 };//»
 const do_del_bytes = async(pos, num, opts={})=>{//«
-log(`pos(${pos})  num(${num})`);
+//log(`pos(${pos})  num(${num})`);
 	if (num > pos){
 cwarn(`Cannot delete num (${num}) > cur_pos(${pos}) bytes`);
 		return;
@@ -639,7 +648,7 @@ cwarn(`Cannot delete num (${num}) > cur_pos(${pos}) bytes`);
 	make_lines({go_to});
 };//»
 const try_del_bytes = async()=>{//«
-
+	if (vis_mark_mode) return;
 	let num_str = await popin(`Delete how many bytes?`, {enterOK: true});
 	if (!num_str) return;
 	let num = num_str.ppi();
@@ -647,7 +656,7 @@ const try_del_bytes = async()=>{//«
 	/*Get two slices: 0 -> x-num
 	*/
 	do_del_bytes(cur_pos(), num);
-
+	for (let i=0; i < num; i++) key_left();
 };//»
 const del_one_byte = async()=>{//«
 //cwarn("DEL_ONE");
@@ -670,6 +679,7 @@ const del_one_byte = async()=>{//«
 };//»
 
 const try_append_bytes = async()=>{//«
+	if (cur_span && cur_span.toggled) return;
 	let num_str = await popin(`Append how many bytes?`, {enterOK: true});
 	if (!num_str) return;
 	let num;
@@ -691,6 +701,7 @@ const try_append_bytes = async()=>{//«
 	render({go_to: pos}, 7);
 };//»
 const try_ins_bytes = async()=>{//«
+if (cur_span && cur_span.toggled) return;
 let num_str = await popin(`Insert how many bytes?`, {enterOK: true});
 if (!num_str) return;
 
@@ -727,20 +738,42 @@ const do_paste = async(buf, if_ins)=>{//«
 	nb = bytes.length;
 	nb_len = (nb.toString(BASE)).length;
 	let scroll_num_hold = scroll_num;
-	init();
-	scroll_num = scroll_num_hold;
-	render({go_to: pos}, 9);
+//	init();
+	make_lines({go_to: pos});
+//	scroll_num = scroll_num_hold;
+//	render({go_to: pos}, 9);
 };//»
 
-const key_left = ()=>{//«
-if (vis_mark_mode){//«
-	if (cur_pos() == 0) return;
-	vis_mark_cur--;
-	x--;
-	render({}, 10);
+const move_up = ()=>{//«
+	if (cur_line.previousSibling){//«
+		y--;
+		cur_line = cur_line.previousSibling;
+		cur_span.off();
+		cur_span = cur_line.children[x];
+		if (cur_span) cur_span.on();
+		else{
+			x=0;
+			cur_span = cur_line.children[x];
+			if (cur_span) cur_span.on();
+		}
+	}//»
+	else if (scroll_num > 0){//«
+		scroll_num--;
+		render({}, 19);
+		cur_line = tabdiv.children[0];
+		cur_span.off()
+		cur_span = cur_line.children[x];
+		cur_span.on()
+	}//»
+	else{
+//			cwarn("TOP!");
+	}
+};//»
+const move_left_or_up = ()=>{//«
+if (!cur_span) {
+cerr("NO CUR SPAN!");
 	return;
-}//»
-if (!cur_span || cur_span.toggled) return;
+}
 if (cur_span.previousSibling){//«
 //log(1);
 	cur_span.off();
@@ -767,23 +800,49 @@ else if (scroll_num > 0){//«
 	cur_span = cur_line.children[x];
 	cur_span.on();
 }//»
+};//»
+const key_left = ()=>{//«
+if (vis_mark_mode){//«
+	if (cur_pos() == 0) return;
+	vis_mark_cur--;
+//	x--;
+move_left_or_up();
+	render({}, 10);
+	return;
+}//»
+if (!cur_span || cur_span.toggled) return;
+move_left_or_up();
+
 stat_pos();
 };//»
-const key_right = ()=>{//«
-if (vis_mark_mode){
-//cwarn("VIS_MARK_CUR RIGHT");
-if (cur_pos()===nb) {
-return;
-}
-vis_mark_cur++;
-x++;
-render({}, 12);
-return;
-}
-if (!cur_span || cur_span.toggled) return;
-if (cur_pos() + 1 > nb - 1){
-return;
-}
+const key_up = ()=>{//«
+	if (vis_mark_mode){//«
+		vis_mark_cur-=ROW_STRIDE;
+		if (vis_mark_cur < 0) vis_mark_cur = 0;
+		if (y > 0){
+			y--;
+		}
+		else if (scroll_num && !cur_line.previousSibling) {
+			scroll_num--;
+			cur_line = tabdiv.children[0];
+		}
+//move_up();
+		render({}, 17);
+		return;
+	}//»
+//	if (!cur_span) return;
+
+	if (!cur_span) {//«
+		if (scroll_num == 0) return;
+		scroll_num--;
+		render({}, 18);
+		return;
+	}//»
+	if (cur_span.toggled) return;
+	move_up();
+	stat_pos();
+}//»
+const move_down = ()=>{//«
 if (cur_span.nextSibling){//«
 	cur_span.off();
 	cur_span = cur_span.nextSibling;
@@ -796,6 +855,7 @@ else if (cur_line.nextSibling){//«
 	cur_line = cur_line.nextSibling;
 	x=0;
 	cur_span = cur_line.children[x];
+	if (!cur_span) return;
 	cur_span.on();
 }//»
 else{//«
@@ -805,17 +865,39 @@ else{//«
 	cur_line = tabdiv.children[tabdiv.children.length-1];
 	cur_span.off();
 	cur_span = cur_line.children[x];
+	if (!cur_span) return;
 	cur_span.on();
 }//»
+};//»
+const key_right = ()=>{//«
+if (vis_mark_mode){
+if (cur_pos()>=nb) {
+render();
+return;
+}
+vis_mark_cur++;
+//x++;
+move_down();
+render({}, 12);
+
+return;
+}
+if (!cur_span || cur_span.toggled) return;
+if (cur_pos() + 1 > nb - 1){
+return;
+}
+move_down();
 stat_pos();
 }//»
 const key_down = ()=> {//«
 	if (vis_mark_mode){//«
-cwarn("VIS_MARK_CUR DOWN");
+//cwarn("VIS_MARK_CUR DOWN");
 		vis_mark_cur+=ROW_STRIDE;
 		if (vis_mark_cur >= nb) {
+//log("HELLO?");
 			vis_mark_cur = nb-1;
-//			return;
+			render();
+			return;
 		}
 		if (cur_line.nextSibling){
 			cur_line = cur_line.nextSibling;
@@ -861,58 +943,6 @@ cwarn("VIS_MARK_CUR DOWN");
 			render({}, 16);
 		}
 	}//»
-	stat_pos();
-}//»
-const key_up = ()=>{//«
-if (vis_mark_mode){//«
-cwarn("VIS_MARK_CUR UP");
-
-vis_mark_cur-=ROW_STRIDE;
-if (vis_mark_cur < 0) vis_mark_cur = 0;
-if (y > 0){
-	y--;
-}
-else if (scroll_num && !cur_line.previousSibling) {
-	scroll_num--;
-	cur_line = tabdiv.children[0];
-}
-render({}, 17);
-return;
-}//»
-//	if (!cur_span) return;
-
-	if (!cur_span) {//«
-		if (scroll_num == 0) return;
-		scroll_num--;
-		render({}, 18);
-		return;
-	}//»
-	if (cur_span.toggled) return;
-
-	if (cur_line.previousSibling){//«
-		y--;
-		cur_line = cur_line.previousSibling;
-		cur_span.off();
-		cur_span = cur_line.children[x];
-		if (cur_span) cur_span.on();
-		else{
-			x=0;
-			cur_span = cur_line.children[x];
-			if (cur_span) cur_span.on();
-		}
-	}//»
-	else if (scroll_num > 0){//«
-		scroll_num--;
-		render({}, 19);
-		cur_line = tabdiv.children[0];
-		cur_span.off()
-		cur_span = cur_line.children[x];
-		cur_span.on()
-	}//»
-	else{
-//			cwarn("TOP!");
-	}
-
 	stat_pos();
 }//»
 
@@ -1035,49 +1065,90 @@ const key_end = ()=> {//«
 	render({}, 23);
 	stat_pos();
 };//»
-const key_del = async(if_cp) => {//«
+
+const key_del = async (if_cp)=>{//«
+if (!vis_mark_mode) return del_one_byte();
+
+let use_init = vis_mark_init;
+let use_cur = cur_pos();
+if (use_init > use_cur) {
+	let tmp = use_init;
+	use_init = use_cur+1;
+	use_cur = tmp+1;
+}
+let go_to_off = 0;
+if(use_cur == nb && nb > 0){
+	go_to_off = 1;
+}
+
+if (if_cp) do_copy_bytes(use_cur, use_cur-use_init);
+else do_del_bytes(use_cur, use_cur-use_init, {go_to: use_init-go_to_off});//WNSMEIO
+
+vis_mark_mode = false;
+
+};//»
+
+/*
+const OLD_key_del = async(if_cp) => {//«
 	if (vis_mark_mode){
-		if (vis_mark_init > vis_mark_cur) {
-			let tmp = vis_mark_init;
-			vis_mark_init = vis_mark_cur+1;
-			vis_mark_cur = tmp+1;
+let use_init = vis_mark_init;
+let use_cur = cur_pos();
+log(use_cur, nb, x);
+let go_to; 
+let go_to_off = 0;
+if(use_cur == nb && nb > 0){
+go_to_off = 1;
+//go_to = use_cur-1;
+log("HELLO?", use_cur);
+//x--;
+}
+		if (use_init > use_cur) {
+			let tmp = use_init;
+			use_init = use_cur+1;
+			use_cur = tmp+1;
 		}
-//log(`init: ${vis_mark_init}, cur: ${vis_mark_cur}`);
-//		if (vis_mark_init < vis_mark_cur) {
-		if (if_cp) do_copy_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init);
-		else do_del_bytes(vis_mark_cur, vis_mark_cur-vis_mark_init, {go_to: vis_mark_init});//WNSMEIO
+//log(`init: ${use_init}, cur: ${use_cur}`);
+//		if (use_init < use_cur) {
+		if (if_cp) do_copy_bytes(use_cur, use_cur-use_init);
+//		else do_del_bytes(use_cur, use_cur-use_init, {go_to: use_init});//WNSMEIO
+		else do_del_bytes(use_cur, use_cur-use_init, {go_to: use_init-go_to_off});//WNSMEIO
 //		}
 //key_right(); key_ri
 
 		vis_mark_mode = false;
 //		render({go_to: vis_mark_init}, 1);
-		render({}, 1);
+//		render({}, 1);
 //key_left();
 //key_left();
 	}
 	else del_one_byte();
 };//»
+*/
+
+
 const key_a_ctrl = ()=>{//«
-if (vis_mark_mode){
-log("a_C in vis_mark_mode!");
-}
-else {
+//if (vis_mark_mode){
+//log("a_C in vis_mark_mode!");
+//}
+//else {
 	if (cur_span) cur_span.off();
 	x=0;
 	cur_span = cur_line.children[x];
 	cur_span.on();
-}
+if (vis_mark_mode) render();
+//}
 };//»
 const key_e_ctrl = ()=>{//«
-if (vis_mark_mode){
-log("e_C in vis_mark_mode!");
-}
-else {
+//if (vis_mark_mode){
+//log("e_C in vis_mark_mode!");
+//}
+//else {
 	if (cur_span) cur_span.off();
 	x = cur_line.children.length-1;
 	cur_span = cur_line.children[x];
 	cur_span.on();
-}
+if (vis_mark_mode) render();
+//}
 };//»
 
 const toggle_text_mode = ()=>{//«
@@ -1163,8 +1234,13 @@ return bytes;
 
 //»
 this.onescape=()=>{//«
-//log("ESCAPE!");
-if (!cur_span) return;
+log("ESCAPE!");
+if (!cur_span) {
+x=y=scroll_num=0;
+vis_mark_mode = false;
+render();
+	return true;
+}
 //x_pos_from_cur_span();
 x = cur_span.x_pos();
 
@@ -1211,11 +1287,14 @@ else if (k=="UP_") key_up();
 ///*
 else if (k=="BACK_"){//«
 if (cur_span.toggled) return;
-//if (cur_pos()==0) return;
-//key_left();
+
+if (cur_pos()==0) return;
+key_left();
+key_del();
+//render();
 //do_del_bytes(cur_pos()+1, 1);
 //do_del_bytes(cur_pos(), 1);
-do_del_bytes(cur_pos()+1, 1);
+//do_del_bytes(cur_pos()+1, 1);
 }//»
 //*/
 else if(k=="PGDOWN_") key_pgdown();
@@ -1232,12 +1311,9 @@ else if (k=="h_") toggle_base_of_line_nums();
 
 else if (k=="i_") try_ins_bytes();
 //else if (k=="RIGHT_C") try_ins_bytes();
-else if (k=="a_") {
-//else if (k=="RIGHT_CA") {
-if (cur_span && cur_span.toggled) return;
-try_append_bytes();
-}
-else if (k=="LEFT_C") try_del_bytes();
+else if (k=="a_") try_append_bytes();
+
+//else if (k=="LEFT_C") try_del_bytes();
 	
 else if (k=="m_"){//«
 	let ln_num = y+scroll_num;
