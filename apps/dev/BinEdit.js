@@ -1,7 +1,9 @@
 (()=>{"use strict";const APPNAME="dev.BinEdit";
-/*12/5/26: Nothing "theoretically correct" here, just enough so the function of editing «
-binary files actually works. 
+/*12/5/26: Nothing "theoretically correct" here, just enough so the basic function of editing «
+binary files usually works. 
 »*/
+
+//Notes«
 //Let get rid of vis_mark_cur and replace it with the cur_pos()???
 /*12/3/26«
 @WNSMEIO Needed tp put the cursor's go_to in do_del_bytes, rather than in the later render.
@@ -33,8 +35,9 @@ make_lines() uses the new value that was put into bytes.
 Want to escape the cur_span, and reset it at the upper right corner.
 
 »*/
+//»
 
-//«
+//Imports«
 const util = LOTW.api.util;
 const globals = LOTW.globals;
 //import { util, api as capi } from "util";
@@ -942,10 +945,24 @@ const key_right = ()=>{//«
 			return;
 		}
 		vis_mark_cur++;
-		//x++;
-//log("DOWN");
-//		move_down();
+/*
+		if (!cur_span.nextSibling){
+			if (!cur_line.nextSibling){
+				scroll_num++;
+				x=0;
+			}
+		}
+		else x++;
+*/
 		x++;
+
+		if (!cur_span.nextSibling){
+			if (!cur_line.nextSibling){
+				scroll_num++;
+				x=0;
+			}
+		}
+
 		render({}, 12);
 		return;
 	}
@@ -1254,10 +1271,14 @@ this.onkill = () => {//«
 this.onappinit = ()=>{
 bytes = new Uint8Array(0);
 };
-const open_new_window = ()=>{
-cwarn("OPEN NEW!");
-}
-const save_context_cb = async()=>{
+//const open_new_window = ()=>{
+//cwarn("OPEN NEW!");
+///}
+const open_new_window=()=>{
+//log(Win.appName);
+	LOTW.Desk.api.openApp(Win.appName, {force: true})
+};
+const save_context_cb = async()=>{//«
 //cwarn(`SAVE_CB (FP:${!!Win.fullpath})`);
 //log(`FP<${Win.fullpath}>`);
 if (globals.read_only) return popup("Cannot save in 'read only' mode");
@@ -1266,7 +1287,7 @@ if (Number.isFinite(rv)) {
     messdiv.innerText = `${rv} bytes written`;
 //  Win.saveFlash();
 }
-};
+};//»
 this.getContext = ()=>{//«
 //  if (view_only) return [];
     let as="";
@@ -1287,13 +1308,10 @@ this.getContext = ()=>{//«
 »*/
     return arr;
 };//»
-this.getValue = ()=>{
-cwarn("HAVE BYTES?", !!bytes);
-if (!bytes) {
-	return new Uint8Array(0);
-}
+this.getValue = ()=>{//«
+if (!bytes) return new Uint8Array(0);
 return bytes;
-};
+};//»
 
 
 //»
@@ -1414,7 +1432,7 @@ key_del();
 }
 //*/
 else if (k=="r_S"){//«
-if (vis_mark_cur) return;
+if (vis_mark_mode) return;
 replace_mode = !replace_mode;
 cwarn("REPLACE MODE", replace_mode);
 if (replace_mode) {
